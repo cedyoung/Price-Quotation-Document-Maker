@@ -24,7 +24,7 @@
     font-family: Roboto, -apple-system, "Segoe UI", system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
-  body { padding-bottom: 92px; } /* room for sticky bottom bar */
+  body { padding-bottom: 92px; }
 
   header.app-header {
     padding: 28px 20px 18px;
@@ -71,7 +71,7 @@
   }
   .field input, .field textarea {
     width: 100%;
-    font-size: 16px; /* prevents mobile auto-zoom on focus */
+    font-size: 16px;
     padding: 10px 11px;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -186,6 +186,7 @@
   .remove-item:hover { color: var(--remove); border-color: var(--remove); }
 
   .items-actions { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+  .items-actions .btn-full { flex-basis: 100%; }
   .btn-secondary {
     flex: 1;
     padding: 11px;
@@ -316,7 +317,7 @@
     <div class="row2">
       <div class="field">
         <label for="validDays">Valid for (days)</label>
-        <input type="number" id="validDays" value="20" min="0" inputmode="numeric">
+        <input type="number" id="validDays" value="30" min="0" inputmode="numeric">
       </div>
       <div class="field">
         <label for="currencyLabel">Currency label</label>
@@ -339,11 +340,12 @@
     <h2>Items</h2>
     <div id="itemsList"></div>
     <div class="items-actions">
-      <button type="button" class="btn-secondary" id="addItemBtn">+ Add item</button>
+      <button type="button" class="btn-secondary btn-full" id="addItemBtn">+ Add item</button>
       <button type="button" class="btn-secondary" id="importCsvBtn">Import CSV</button>
+      <button type="button" class="btn-secondary" id="exportCsvBtn">Export CSV</button>
       <input type="file" id="csvInput" accept=".csv">
     </div>
-    <p class="hint">CSV needs a header row with: description, quantity, unit_price</p>
+    <p class="hint">CSV needs a header row with: description, quantity, unit_price. Export saves your current items in that same format, so you can import them again later.</p>
   </section>
 
   <section class="block">
@@ -1028,7 +1030,43 @@ document.getElementById("csvInput").addEventListener("change", (e) => {
   e.target.value = "";
 });
 
+// ============================================================
+// CSV export (same columns the importer accepts:
+// description, quantity, unit_price)
+// ============================================================
+function buildItemsCsv() {
+  const rows = state.items
+    .filter((it) => it.description.trim() !== "")
+    .map((it) => [it.description.trim(), it.quantity, it.unitPrice]);
+  if (rows.length === 0) return null;
+  // Papa.unparse takes care of quoting commas, quotes and line breaks in descriptions
+  return Papa.unparse({ fields: ["description", "quantity", "unit_price"], data: rows });
+}
 
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  const csv = buildItemsCsv();
+  if (csv === null) {
+    alert("There are no items to export yet. Add at least one item with a description first.");
+    return;
+  }
+  // The BOM at the start helps Excel read non-English characters correctly;
+  // the importer (and Python's utf-8-sig) ignore it.
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const clientName = document.getElementById("clientName").value.trim();
+  const filename = sanitizeFilename(clientName ? "items_" + clientName : "items") + ".csv";
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+// ============================================================
+// Business profile persistence
+// ============================================================
 const PROFILE_KEY = "quotationApp.businessProfile.v1";
 let saveProfileTimer = null;
 
